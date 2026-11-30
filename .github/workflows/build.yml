@@ -1,0 +1,59 @@
+name: Build entry mod
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        id: forge
+        with:
+          path: .forge
+          key: forge-client-1.20.1-47.4.10-v1
+      - run: python3 install_forge.py .forge
+        if: steps.forge.outputs.cache-hit != 'true'
+      - run: |
+          mod_version="$(cat VERSION)"
+          python3 build.py --java-home "$JAVA_HOME" --libraries .forge/libraries --output "build/vmct-i18n-$mod_version.jar"
+      - name: Verify cache and mirror selection
+        run: |
+          mkdir -p build/test-classes
+          package=src/main/java/top/vmct/i18n
+          javac --release 17 -encoding UTF-8 -d build/test-classes "$package/Catalog.java" \
+            "$package/DownloadProgress.java" "$package/EarlyTexts.java" "$package/PatchRepository.java" \
+            src/test/java/top/vmct/i18n/CacheSmoke.java
+          java -cp build/test-classes top.vmct.i18n.CacheSmoke "$(mktemp -d)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vmct-i18n
+          path: build/*.jar
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vmct-i18n
+          path: build
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

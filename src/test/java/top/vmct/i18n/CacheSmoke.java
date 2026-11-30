@@ -1,0 +1,95 @@
+package top.vmct.i18n;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.security.Signature;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+
+final class CacheSmoke {
+    private static final LocalDate DAY = LocalDate.of(2026, 12, 1);
+    private static final byte[] PATCH = "checked patch bytes".getBytes(StandardCharsets.UTF_8);
+
+    public static void main(String[] args) throws Exception {
+        Path work = Path.of(args[0]);
+        KeyPair key = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(PATCH));
+        byte[] signed = catalog(key, digest);
+        List<String> calls = new ArrayList<>();
+        int[] progressWindows = {0};
+        PatchRepository repository = new PatchRepository(work, key.getPublic(), (github, name, limit, exact, progress) -> {
+            calls.add((github ? "github/" : "esa/") + name);
+            if (name.equals("catalog.signed")) {
+                if (!github) throw new IOException("ESA unavailable");
+                return signed;
+            }
+            if (!github) return new byte[PATCH.length];
+            progress.transfer(PATCH.length, PATCH.length);
+            return PATCH;
+        }, patch -> {
+            ++progressWindows[0];
+            return DownloadProgress.NONE;
+        });
+        Map<String, String> mods = Map.of("example", "2.0");
+        var client = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT, mods, Map.of());
+        var server = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.SERVER, mods, Map.of());
+        PatchRepository.OpenPatch<Path> useJar = (file, patch) -> file;
+        String filename = "patch-" + digest + ".jar";
+
+        require(repository.resolve(client, DAY, useJar).equals(List.of(work.resolve(filename))), "cold load");
+        require(calls.equals(List.of("esa/catalog.signed", "github/catalog.signed", "esa/" + filename,
+                "github/" + filename)), "ESA failure and corrupt artifact fall back to GitHub");
+        require(progressWindows[0] == 1, "popup only for artifact transfer");
+        calls.clear();
+
+        require(repository.resolve(client, DAY, useJar).size() == 1 && calls.isEmpty(), "same-day reusable cache");
+        require(repository.resolve(client, DAY.plusDays(1), useJar).size() == 1, "daily refresh");
+        require(calls.equals(List.of("esa/catalog.signed", "github/catalog.signed")) && progressWindows[0] == 1,
+                "new day checks metadata without a second window");
+        require(repository.resolve(server, DAY.plusDays(1), useJar).isEmpty(), "client patch excluded on server");
+        require(progressWindows[0] == 1, "server never opened window");
+
+        Files.write(work.resolve(filename), new byte[PATCH.length]);
+        calls.clear();
+        require(repository.resolve(client, DAY.plusDays(1), useJar).size() == 1, "same-day repair of damaged cache");
+        require(calls.contains("github/" + filename), "corruption is repaired");
+        System.out.println("VMCT cache acceptance passed");
+    }
+
+    private static byte[] catalog(KeyPair keys, String digest) throws Exception {
+        byte[] body = ("""
+                format=1
+                sequence=1
+                count=1
+                patch.0.target=example
+                patch.0.targetVersion=2.0
+                patch.0.minecraft=1.20.1
+                patch.0.loader=forge
+                patch.0.forge=47.4.10
+                patch.0.side=CLIENT
+                patch.0.id=vmct_test
+                patch.0.patchVersion=1.0.0
+                patch.0.sha256=%s
+                patch.0.bytes=%d
+                """.formatted(digest, PATCH.length)).getBytes(StandardCharsets.US_ASCII);
+        Signature sign = Signature.getInstance("Ed25519");
+        sign.initSign(keys.getPrivate());
+        sign.update(body);
+        var base64 = Base64.getEncoder();
+        return (base64.encodeToString(body) + "\n" + base64.encodeToString(sign.sign()) + "\n")
+                .getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private static void require(boolean condition, String scenario) {
+        if (!condition) throw new AssertionError(scenario);
+    }
+}

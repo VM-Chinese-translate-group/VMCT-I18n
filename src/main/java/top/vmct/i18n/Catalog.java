@@ -1,0 +1,117 @@
+package top.vmct.i18n;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
+import java.security.PublicKey;
+import java.security.Signature;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+record Catalog(long sequence, List<Patch> patches) {
+    static final int MAX_CATALOG_BYTES = 256 * 1024;
+    static final int MAX_PATCH_BYTES = 16 * 1024 * 1024;
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.+-]{0,127}");
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z][a-z0-9_]{1,63}");
+    private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
+
+    enum Side { CLIENT, SERVER, BOTH }
+
+    record Patch(String target, String targetVersion, String minecraft, String loader, String forge, Side side,
+                 String id, String patchVersion, String digest, int bytes, String targetDigest) {
+        String filename() {
+            return "patch-" + digest + ".jar";
+        }
+    }
+
+    record Target(String minecraft, String loader, String forge, Side side, Map<String, String> installed,
+                  Map<String, Path> modFiles) {}
+
+    List<Patch> matching(Target g) {
+        return patches.stream()
+                .filter(p -> p.minecraft.equals(g.minecraft) && p.loader.equals(g.loader) && p.forge.equals(g.forge))
+                .filter(p -> p.side == Side.BOTH || p.side == g.side)
+                .filter(p -> p.targetVersion.equals(g.installed.get(p.target)) && !g.installed.containsKey(p.id))
+                .filter(p -> p.targetDigest.isEmpty() || matchesTargetDigest(p, g.modFiles.get(p.target)))
+                .toList();
+    }
+
+    private static boolean matchesTargetDigest(Patch patch, Path source) {
+        if (source == null || !Files.isRegularFile(source)) return false;
+        try (var input = Files.newInputStream(source)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[32 * 1024];
+            int length;
+            while ((length = input.read(buffer)) != -1) digest.update(buffer, 0, length);
+            return patch.targetDigest.equals(HexFormat.of().formatHex(digest.digest()));
+        } catch (IOException | GeneralSecurityException e) {
+            return false;
+        }
+    }
+
+    static Catalog verify(byte[] envelope, PublicKey key) throws IOException {
+        try {
+            String[] lines = new String(envelope, StandardCharsets.US_ASCII).strip().split("\\R");
+            if (lines.length != 2 || envelope.length > MAX_CATALOG_BYTES) throw new IOException("Invalid catalog envelope");
+            byte[] payload = Base64.getDecoder().decode(lines[0]);
+            byte[] detached = Base64.getDecoder().decode(lines[1]);
+            Signature signature = Signature.getInstance("Ed25519");
+            signature.initVerify(key);
+            signature.update(payload);
+            if (!signature.verify(detached)) throw new IOException("Invalid catalog signature");
+
+            Properties properties = new Properties();
+            properties.load(new ByteArrayInputStream(payload));
+            if (!"1".equals(properties.getProperty("format"))) throw new IOException("Unsupported catalog format");
+            long sequence = Long.parseLong(properties.getProperty("sequence", ""));
+            int count = Integer.parseInt(properties.getProperty("count", ""));
+            if (sequence < 1 || count < 0 || count > 256) throw new IOException("Invalid catalog fields");
+            var patches = new ArrayList<Patch>();
+            var combinations = new HashSet<List<String>>();
+            for (int i = 0; i < count; ++i) {
+                String prefix = "patch." + i + ".";
+                Patch patch = new Patch(
+                        read(properties, prefix + "target", IDENTIFIER),
+                        read(properties, prefix + "targetVersion", TOKEN),
+                        read(properties, prefix + "minecraft", TOKEN),
+                        read(properties, prefix + "loader", TOKEN),
+                        read(properties, prefix + "forge", TOKEN),
+                        Side.valueOf(read(properties, prefix + "side", TOKEN)),
+                        read(properties, prefix + "id", IDENTIFIER),
+                        read(properties, prefix + "patchVersion", TOKEN),
+                        read(properties, prefix + "sha256", DIGEST),
+                        Integer.parseInt(read(properties, prefix + "bytes", TOKEN)),
+                        properties.containsKey(prefix + "targetSha256") ? read(properties, prefix + "targetSha256", DIGEST) : ""
+                );
+                if (patch.bytes <= 0 || patch.bytes > MAX_PATCH_BYTES || patch.id.equals(patch.target)) {
+                    throw new IOException("Invalid patch entry " + i);
+                }
+                for (Side s : patch.side == Side.BOTH ? Set.of(Side.CLIENT, Side.SERVER) : Set.of(patch.side)) {
+                    if (!combinations.add(List.of(patch.target, patch.targetVersion, patch.minecraft,
+                            patch.loader, patch.forge, s.name()))) throw new IOException("Overlapping compatibility entries");
+                }
+                patches.add(patch);
+            }
+            return new Catalog(sequence, List.copyOf(patches));
+        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            throw new IOException("Cannot verify signed catalog", e);
+        }
+    }
+
+    private static String read(Properties p, String key, Pattern allowed) throws IOException {
+        String value = p.getProperty(key, "");
+        if (!allowed.matcher(value).matches()) throw new IOException("Invalid catalog field " + key);
+        return value;
+    }
+}
