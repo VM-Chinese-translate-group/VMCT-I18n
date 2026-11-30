@@ -28,6 +28,7 @@ import java.util.zip.ZipOutputStream;
 final class RuntimeMod {
     private static final String MANIFEST = "META-INF/MANIFEST.MF";
     private static final String LOGO = "vmct-i18n-logo.png";
+    private static final String AUTHOR = "Maxing";
 
     private RuntimeMod() {}
 
@@ -79,7 +80,8 @@ final class RuntimeMod {
             String target = metadata.target();
             String name = displayName == null || displayName.isBlank() ? target : displayName
                     .replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").strip();
-            return "- " + name + " " + metadata.targetVersion() + " (patch " + metadata.patchVersion() + ")";
+            return "- " + name + " " + metadata.targetVersion() + " (patch " + metadata.patchVersion()
+                    + ") By " + AUTHOR;
         }
     }
 
@@ -150,13 +152,18 @@ final class RuntimeMod {
                 modId = "vmct_i18n"
                 version = "%s"
                 displayName = "VMCT Localization Patches"
-                # Credit Maxing and use the VM translation group's shared badge.
-                authors = "Maxing"
+                # Credit Maxing in the mod details and after each loaded patch.
+                authors = "%s"
+                displayURL = "https://www.vmct.top"
+                # Use the VM translation group's shared badge for the banner and Catalogue list icon.
                 logoFile = "vmct-i18n-logo.png"
                 logoBlur = false
                 displayTest = "IGNORE_ALL_VERSION"
                 description = "%s"
-                """.formatted(version, description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"));
+
+                [modproperties.vmct_i18n]
+                catalogueImageIcon = "vmct-i18n-logo.png"
+                """.formatted(version, AUTHOR, description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"));
     }
 
     private static ZipEntry entry(String name) {
