@@ -56,4 +56,7 @@ jobs:
           path: build
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" build/*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${options[@]}"
