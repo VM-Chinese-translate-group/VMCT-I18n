@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.jar.Attributes;
 import java.util.jar.Manifest;
@@ -33,16 +34,18 @@ final class RuntimeMod {
     record Patch(Catalog.Patch metadata, String displayName, List<String> mixins, Map<String, byte[]> resources) {
         static Patch read(Catalog.Patch metadata, String displayName, byte[] archive) throws IOException {
             Map<String, byte[]> resources = new TreeMap<>();
-            Manifest manifest = null;
+            Properties descriptor = null;
             try (var input = new ZipInputStream(new ByteArrayInputStream(archive))) {
                 ZipEntry entry;
                 while ((entry = input.getNextEntry()) != null) {
                     String name = entry.getName();
-                    if (MANIFEST.equals(name)) {
-                        if (manifest != null) throw new IOException("Duplicate patch manifest");
-                        manifest = new Manifest(input);
-                    } else if (!entry.isDirectory() && !name.startsWith("META-INF/")
-                            && !name.equals("pack.mcmeta") && !name.equals(LOGO)) {
+                    if (name.equals("patch.properties")) {
+                        if (descriptor != null) throw new IOException("Duplicate patch descriptor");
+                        descriptor = new Properties();
+                        descriptor.load(input);
+                    } else if (name.startsWith("META-INF/") || name.equals("pack.mcmeta") || name.equals(LOGO)) {
+                        throw new IOException("Forge metadata is only allowed in the assembled runtime");
+                    } else if (!entry.isDirectory() && !name.equals("compatibility.json")) {
                         if (name.contains("\\") || Arrays.stream(name.split("/", -1))
                                 .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))) {
                             throw new IOException("Invalid patch entry " + name);
@@ -53,9 +56,16 @@ final class RuntimeMod {
                     }
                 }
             }
-            if (manifest == null || resources.isEmpty()) throw new IOException("Empty or incomplete patch JAR");
-            String declared = manifest.getMainAttributes().getValue("MixinConfigs");
-            List<String> mixins = declared == null ? List.of()
+            // Dedicated ZIP packages describe their identity independently of Forge mod metadata.
+            if (descriptor == null || !"1".equals(descriptor.getProperty("format"))
+                    || !metadata.target().equals(descriptor.getProperty("target"))
+                    || !metadata.id().equals(descriptor.getProperty("id"))
+                    || !metadata.patchVersion().equals(descriptor.getProperty("patchVersion"))) {
+                throw new IOException("Patch descriptor does not match the signed catalog: " + metadata.filename());
+            }
+            if (resources.isEmpty()) throw new IOException("Empty patch package");
+            String declared = descriptor.getProperty("mixins", "");
+            List<String> mixins = declared.isEmpty() ? List.of()
                     : Arrays.stream(declared.split(",", -1)).map(String::strip).toList();
             for (String mixin : mixins) {
                 if (!mixin.endsWith(".json") || !resources.containsKey(mixin)) {
@@ -140,6 +150,7 @@ final class RuntimeMod {
                 modId = "vmct_i18n"
                 version = "%s"
                 displayName = "VMCT Localization Patches"
+                # Credit Maxing and use the VM translation group's shared badge.
                 authors = "Maxing"
                 logoFile = "vmct-i18n-logo.png"
                 logoBlur = false
