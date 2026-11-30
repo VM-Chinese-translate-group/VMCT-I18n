@@ -54,8 +54,8 @@ public final class PatchLocator extends AbstractJarFileDependencyLocator impleme
                     // Dedicated servers report downloads only in the startup log.
                     patch -> client ? DownloadProgress.Dialog.open(instance, patch.target() + " " + patch.targetVersion())
                             : DownloadProgress.NONE);
-            patches = repository.resolve(target, LocalDate.now(), (jar, patch, archive) ->
-                    openPatch(jar, patch, archive, displayNames.get(patch.target())));
+            patches = repository.resolve(target, LocalDate.now(), (patch, archive) ->
+                    RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive));
         } catch (Exception e) {
             PatchRepository.info("Continuing without downloaded patches. " + e.getMessage());
         }
@@ -71,14 +71,4 @@ public final class PatchLocator extends AbstractJarFileDependencyLocator impleme
         return List.of();
     }
 
-    private RuntimeMod.Patch openPatch(Path jar, Catalog.Patch patch, byte[] archive, String displayName)
-            throws IOException {
-        IModFile mod = createMod(jar).file();
-        if (mod == null || mod.getModInfos().size() != 1
-                || !patch.id().equals(mod.getModInfos().get(0).getModId())
-                || !patch.patchVersion().equals(mod.getModInfos().get(0).getVersion().toString())) {
-            throw new IOException("Unexpected Forge metadata in " + patch.filename());
-        }
-        return RuntimeMod.Patch.read(patch, displayName, archive);
-    }
 }
