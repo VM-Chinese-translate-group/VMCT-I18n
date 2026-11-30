@@ -89,6 +89,7 @@ final class RuntimeMod {
     }
 
     // Register only the English-named VMCT mod and list the patches included in this launch in its details.
+    // After validating the current JAR, remove older generated runtimes that no running instance is using.
     static Path assemble(Path directory, String version, List<Patch> patches) throws IOException {
         var included = new ArrayList<Patch>();
         var resources = new LinkedHashMap<String, byte[]>();
@@ -107,6 +108,7 @@ final class RuntimeMod {
         byte[] bytes = archive(version, included, resources, mixins);
         Files.createDirectories(directory);
         Path runtime = directory.resolve("vmct-i18n-runtime-" + digest(bytes) + ".jar");
+        RuntimeCache cache = RuntimeCache.retain(runtime);
         if (!matches(runtime, bytes)) {
             try {
                 PatchRepository.write(runtime, bytes);
@@ -115,6 +117,7 @@ final class RuntimeMod {
                 if (!matches(runtime, bytes)) throw e;
             }
         }
+        cache.prune(runtime);
         return runtime;
     }
 
