@@ -1,4 +1,4 @@
-# VM汉化组本地化补丁
+# VMCT Localization Patches
 
 部分 Minecraft 模组对国际化（i18n）的支持有限，界面、提示和仪表上仍有文字写死在代码或贴图里。VM汉化组维护这个模组，为这些文字补上语言支持，让它们能随游戏语言切换。
 
@@ -7,6 +7,8 @@
 从 [GitHub Releases](https://github.com/VM-Chinese-translate-group/VMCT-I18n/releases) 下载入口 JAR，放进 Forge 实例的 `mods` 文件夹。当前支持 Minecraft 1.20.1、Forge 47.4.10。进入游戏后，补丁随 Minecraft 的语言设置生效。
 
 入口会根据已安装模组及版本选择补丁。首次下载或安装更新时，客户端会显示下载进度，补丁在当次启动生效。已有可用补丁时，当前实例每天只在首次启动检查更新，复用本地文件时静默启动。下载优先使用 VM汉化组的 ESA 镜像，失败时使用 GitHub。离线时仍可使用已经下载并校验通过的兼容补丁。
+
+各补丁独立发布和下载。在游戏的模组列表中选择 **VMCT Localization Patches**，详情会列出本次加载的补丁、对应的目标模组版本及补丁版本。
 
 ## 支持的模组
 

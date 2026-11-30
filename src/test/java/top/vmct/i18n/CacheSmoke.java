@@ -42,7 +42,10 @@ final class CacheSmoke {
         Map<String, String> mods = Map.of("example", "2.0");
         var client = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT, mods, Map.of());
         var server = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.SERVER, mods, Map.of());
-        PatchRepository.OpenPatch<Path> useJar = (file, patch) -> file;
+        PatchRepository.OpenPatch<Path> useJar = (file, patch, bytes) -> {
+            require(java.util.Arrays.equals(bytes, PATCH), "verified archive passed to runtime");
+            return file;
+        };
         String filename = "vmct-i18n-example-1.0.0-" + digest.substring(0, 12) + ".jar";
 
         require(repository.resolve(client, DAY, useJar).equals(List.of(work.resolve(filename))), "cold load");

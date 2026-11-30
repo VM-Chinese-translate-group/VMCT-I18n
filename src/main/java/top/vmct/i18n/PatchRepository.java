@@ -40,7 +40,7 @@ final class PatchRepository {
     }
 
     interface OpenPatch<T> {
-        T open(Path file, Catalog.Patch patch) throws IOException;
+        T open(Path file, Catalog.Patch patch, byte[] verifiedArchive) throws IOException;
     }
 
     private record SignedCatalog(Catalog catalog, byte[] bytes) {}
@@ -151,8 +151,9 @@ final class PatchRepository {
     private <T> T openLocal(Catalog.Patch patch, OpenPatch<T> open) {
         Path jar = folder.resolve(patch.filename());
         try {
-            if (Files.isRegularFile(jar) && Files.size(jar) == patch.bytes() && verified(patch, Files.readAllBytes(jar))) {
-                return open.open(jar, patch);
+            if (Files.isRegularFile(jar) && Files.size(jar) == patch.bytes()) {
+                byte[] bytes = Files.readAllBytes(jar);
+                if (verified(patch, bytes)) return open.open(jar, patch, bytes);
             }
         } catch (IOException | RuntimeException e) {
             info("Ignoring invalid cache entry " + patch.filename() + ": " + e.getMessage());
@@ -171,7 +172,7 @@ final class PatchRepository {
                     if (!verified(patch, bytes)) throw new IOException("Patch size or SHA-256 mismatch");
                     Path jar = folder.resolve(patch.filename());
                     write(jar, bytes);
-                    T result = open.open(jar, patch);
+                    T result = open.open(jar, patch, bytes);
                     info("Verified " + patch.id() + " " + patch.patchVersion() + " via " + (github ? "GitHub" : "ESA"));
                     return result;
                 } catch (IOException e) {
@@ -192,7 +193,7 @@ final class PatchRepository {
         }
     }
 
-    private static void write(Path destination, byte[] bytes) throws IOException {
+    static void write(Path destination, byte[] bytes) throws IOException {
         Path temporary = Files.createTempFile(destination.getParent(), ".patch-", ".part");
         try {
             Files.write(temporary, bytes);
