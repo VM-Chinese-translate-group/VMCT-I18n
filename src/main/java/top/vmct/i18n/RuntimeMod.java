@@ -3,6 +3,7 @@ package top.vmct.i18n;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -28,11 +29,11 @@ import java.util.zip.ZipOutputStream;
 final class RuntimeMod {
     private static final String MANIFEST = "META-INF/MANIFEST.MF";
     private static final String LOGO = "vmct-i18n-logo.png";
-    private static final String AUTHOR = "Maxing";
 
     private RuntimeMod() {}
 
-    record Patch(Catalog.Patch metadata, String displayName, List<String> mixins, Map<String, byte[]> resources) {
+    record Patch(Catalog.Patch metadata, String displayName, String author, List<String> mixins,
+                 Map<String, byte[]> resources) {
         static Patch read(Catalog.Patch metadata, String displayName, byte[] archive) throws IOException {
             Map<String, byte[]> resources = new TreeMap<>();
             Properties descriptor = null;
@@ -43,9 +44,10 @@ final class RuntimeMod {
                     if (name.equals("patch.properties")) {
                         if (descriptor != null) throw new IOException("Duplicate patch descriptor");
                         descriptor = new Properties();
-                        descriptor.load(input);
-                    } else if (name.startsWith("META-INF/") || name.equals("pack.mcmeta") || name.equals(LOGO)) {
-                        throw new IOException("Forge metadata is only allowed in the assembled runtime");
+                        descriptor.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+                    } else if (name.startsWith("META-INF/") || name.equals("pack.mcmeta") || name.equals(LOGO)
+                            || name.equals("LICENSE")) {
+                        throw new IOException("Reserved runtime entry " + name);
                     } else if (!entry.isDirectory() && !name.equals("compatibility.json")) {
                         if (name.contains("\\") || Arrays.stream(name.split("/", -1))
                                 .anyMatch(part -> part.isEmpty() || part.equals(".") || part.equals(".."))) {
@@ -73,15 +75,16 @@ final class RuntimeMod {
                     throw new IOException("Missing patch Mixin configuration " + mixin);
                 }
             }
-            return new Patch(metadata, displayName, mixins, resources);
+            return new Patch(metadata, displayName, descriptor.getProperty("author", "").strip(), mixins, resources);
         }
 
         String detail() {
             String target = metadata.target();
             String name = displayName == null || displayName.isBlank() ? target : displayName
                     .replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").strip();
-            return "- " + name + " " + metadata.targetVersion() + " (patch " + metadata.patchVersion()
-                    + ") By " + AUTHOR;
+            // Display the author declared by this patch ZIP.
+            String credit = author.isEmpty() ? "" : " By " + author;
+            return "- " + name + " " + metadata.targetVersion() + " (patch " + metadata.patchVersion() + ")" + credit;
         }
     }
 
@@ -125,7 +128,8 @@ final class RuntimeMod {
 
         var data = new ByteArrayOutputStream();
         try (var jar = new ZipOutputStream(data);
-             var logo = Objects.requireNonNull(RuntimeMod.class.getResourceAsStream("/" + LOGO))) {
+             var logo = Objects.requireNonNull(RuntimeMod.class.getResourceAsStream("/" + LOGO));
+             var license = Objects.requireNonNull(RuntimeMod.class.getResourceAsStream("/LICENSE"))) {
             jar.putNextEntry(entry(MANIFEST));
             manifest.write(jar);
             jar.closeEntry();
@@ -134,6 +138,7 @@ final class RuntimeMod {
                     {"pack":{"pack_format":15,"description":"VMCT Localization Patches"}}
                     """.getBytes(StandardCharsets.UTF_8));
             write(jar, LOGO, logo.readAllBytes());
+            write(jar, "LICENSE", license.readAllBytes());
             for (var resource : resources.entrySet()) write(jar, resource.getKey(), resource.getValue());
         }
         return data.toByteArray();
@@ -146,14 +151,14 @@ final class RuntimeMod {
         return """
                 modLoader = "lowcodefml"
                 loaderVersion = "[47,48)"
-                license = "All Rights Reserved"
+                license = "MIT"
 
                 [[mods]]
                 modId = "vmct_i18n"
                 version = "%s"
                 displayName = "VMCT Localization Patches"
-                # Credit Maxing in the mod details and after each loaded patch.
-                authors = "%s"
+                # Credit Maxing first and the VM translation group second for the entry mod.
+                authors = "Maxing, VM汉化组"
                 displayURL = "https://www.vmct.top"
                 # Use the VM translation group's shared badge for the banner and Catalogue list icon.
                 logoFile = "vmct-i18n-logo.png"
@@ -163,7 +168,7 @@ final class RuntimeMod {
 
                 [modproperties.vmct_i18n]
                 catalogueImageIcon = "vmct-i18n-logo.png"
-                """.formatted(version, AUTHOR, description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"));
+                """.formatted(version, description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"));
     }
 
     private static ZipEntry entry(String name) {

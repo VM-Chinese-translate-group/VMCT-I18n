@@ -44,6 +44,7 @@ def build(args):
                          f"Implementation-Title: VMCT Localization Patches\r\nImplementation-Vendor: Maxing\r\n"
                          f"Implementation-Version: {version}\r\n\r\n")
             jar.writestr("vmct-catalog-public.der", key)
+            jar.writestr("LICENSE", (HERE / "LICENSE").read_bytes())
             for directory in [classes, source / "resources"]:
                 for file in sorted(directory.rglob("*")):
                     if file.is_file():
