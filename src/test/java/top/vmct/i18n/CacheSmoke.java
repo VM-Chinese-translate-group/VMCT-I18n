@@ -61,7 +61,8 @@ final class CacheSmoke {
         Files.write(work.resolve(filename), new byte[PATCH.length]);
         calls.clear();
         require(repository.resolve(client, DAY.plusDays(1), useJar).size() == 1, "same-day repair of damaged cache");
-        require(calls.contains("github/" + filename), "corruption is repaired");
+        require(calls.equals(List.of("esa/" + filename, "github/" + filename)),
+                "corruption is repaired without rechecking today's catalog");
         System.out.println("VMCT cache acceptance passed");
     }
 

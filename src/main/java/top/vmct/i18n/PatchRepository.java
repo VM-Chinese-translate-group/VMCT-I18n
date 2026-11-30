@@ -68,10 +68,9 @@ final class PatchRepository {
 
         Path checked = folder.resolve("checked-day");
         String day = today.toString();
-        // Check for updates only on the first daily launch when compatible patches can be reused.
-        boolean canReuse = !previous.isEmpty() && local.size() == previous.size();
-        if (canReuse && Files.isRegularFile(checked) && day.equals(Files.readString(checked))) {
-            return List.copyOf(local.values());
+        // Check for updates once per local day. Repair missing JARs using the signed catalog already on disk.
+        if (cached != null && Files.isRegularFile(checked) && day.equals(Files.readString(checked))) {
+            return activate(game, cached, cached, previous, local, open);
         }
         write(checked, day.getBytes(StandardCharsets.US_ASCII));
         SignedCatalog updated;
@@ -82,6 +81,11 @@ final class PatchRepository {
             return List.copyOf(local.values());
         }
 
+        return activate(game, updated, cached, previous, local, open);
+    }
+
+    private <T> List<T> activate(Catalog.Target game, SignedCatalog updated, SignedCatalog cached,
+                                 List<Catalog.Patch> previous, Map<String, T> local, OpenPatch<T> open) throws IOException {
         boolean ready = true;
         List<T> result = new ArrayList<>();
         for (var patch : updated.catalog.matching(game)) {

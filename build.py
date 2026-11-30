@@ -22,9 +22,10 @@ def build(args):
         if not file.is_file():
             raise FileNotFoundError(file)
     key = args.public_key.read_bytes()
+    version = (HERE / "VERSION").read_text(encoding="ascii").strip()
     if not key.startswith(bytes.fromhex("302a300506032b6570032100")) or len(key) != 44:
         raise ValueError("Expected an Ed25519 public key in X.509 DER format.")
-    output = args.output.resolve()
+    output = (args.output or Path("build") / f"vmct-i18n-{version}.jar").resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
         classes = Path(scratch) / "classes"
@@ -40,7 +41,8 @@ def build(args):
         with ZipFile(staging, "w", ZIP_DEFLATED) as jar:
             jar.writestr("META-INF/MANIFEST.MF",
                          "Manifest-Version: 1.0\r\nAutomatic-Module-Name: top.vmct.i18n\r\n"
-                         "Implementation-Title: VMCT Localization Patches\r\nImplementation-Vendor: Maxing\r\n\r\n")
+                         f"Implementation-Title: VMCT Localization Patches\r\nImplementation-Vendor: Maxing\r\n"
+                         f"Implementation-Version: {version}\r\n\r\n")
             jar.writestr("vmct-catalog-public.der", key)
             for directory in [classes, source / "resources"]:
                 for file in sorted(directory.rglob("*")):
@@ -54,5 +56,5 @@ if __name__ == "__main__":
     parser.add_argument("--libraries", required=True, type=Path)
     parser.add_argument("--java-home", required=True, type=Path)
     parser.add_argument("--public-key", type=Path, default=HERE / "catalog-public.der")
-    parser.add_argument("--output", type=Path, default=Path("build/vmct-i18n-1.0.0.jar"))
+    parser.add_argument("--output", type=Path, default=None)
     build(parser.parse_args())
