@@ -43,7 +43,7 @@ record Catalog(long sequence, List<Patch> patches) {
         return patches.stream()
                 .filter(p -> p.minecraft.equals(g.minecraft) && p.loader.equals(g.loader) && p.forge.equals(g.forge))
                 .filter(p -> p.side == Side.BOTH || p.side == g.side)
-                .filter(p -> p.targetVersion.equals(g.installed.get(p.target)) && !g.installed.containsKey(p.id))
+                .filter(p -> p.targetVersion.equals(g.installed.get(p.target)))
                 .filter(p -> p.targetDigest.isEmpty() || matchesTargetDigest(p, g.modFiles.get(p.target)))
                 .toList();
     }
