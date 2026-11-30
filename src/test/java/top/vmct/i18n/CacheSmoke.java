@@ -43,7 +43,7 @@ final class CacheSmoke {
         var client = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT, mods, Map.of());
         var server = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.SERVER, mods, Map.of());
         PatchRepository.OpenPatch<Path> useJar = (file, patch) -> file;
-        String filename = "patch-" + digest + ".jar";
+        String filename = "vmct-i18n-example-1.0.0-" + digest.substring(0, 12) + ".jar";
 
         require(repository.resolve(client, DAY, useJar).equals(List.of(work.resolve(filename))), "cold load");
         require(calls.equals(List.of("esa/catalog.signed", "github/catalog.signed", "esa/" + filename,

@@ -30,8 +30,9 @@ record Catalog(long sequence, List<Patch> patches) {
 
     record Patch(String target, String targetVersion, String minecraft, String loader, String forge, Side side,
                  String id, String patchVersion, String digest, int bytes, String targetDigest) {
+        // Include the target and patch version in the downloaded filename.
         String filename() {
-            return "patch-" + digest + ".jar";
+            return "vmct-i18n-" + target + "-" + patchVersion + "-" + digest.substring(0, 12) + ".jar";
         }
     }
 
