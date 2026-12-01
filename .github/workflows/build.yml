@@ -49,6 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -60,3 +61,5 @@ jobs:
           options=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" build/*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${options[@]}"
+      - name: Prune merged branches
+        uses: VM-Chinese-translate-group/VMCT-I18n-Patches/.github/actions/prune-merged-branches@15b3b39a0d6480fc875b256a4127fccf806ca9ec
