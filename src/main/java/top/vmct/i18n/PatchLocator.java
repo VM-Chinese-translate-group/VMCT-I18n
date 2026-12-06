@@ -2,9 +2,6 @@ package top.vmct.i18n;
 
 import java.io.IOException;
 import java.nio.file.Path;
-import java.security.KeyFactory;
-import java.security.spec.X509EncodedKeySpec;
-import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,23 +42,9 @@ public final class PatchLocator extends AbstractJarFileDependencyLocator impleme
         var target = new Catalog.Target(version.mcVersion(), "forge", version.forgeVersion(),
                 client ? Catalog.Side.CLIENT : Catalog.Side.SERVER, Map.copyOf(installed), files);
         Path instance = FMLPaths.GAMEDIR.get();
-        Path patchFolder = instance.resolve("vmct-i18n");
-        List<RuntimeMod.Patch> patches = List.of();
-        try (var input = PatchLocator.class.getResourceAsStream("/vmct-catalog-public.der")) {
-            if (input == null) throw new IOException("Catalog public key is missing");
-            var publicKey = KeyFactory.getInstance("Ed25519").generatePublic(new X509EncodedKeySpec(input.readAllBytes()));
-            var repository = new PatchRepository(patchFolder, publicKey, new ReleaseDownloads(),
-                    // Dedicated servers report downloads only in the startup log.
-                    patch -> client ? DownloadProgress.Dialog.open(instance, patch.target() + " " + patch.targetVersion())
-                            : DownloadProgress.NONE);
-            patches = repository.resolve(target, LocalDate.now(), (patch, archive) ->
-                    RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive));
-        } catch (Exception e) {
-            PatchRepository.info("Continuing without downloaded patches. " + e.getMessage());
-        }
+        List<RuntimeMod.Patch> patches = PatchBootstrap.resolve(instance, target, displayNames);
         try {
-            String versionName = PatchLocator.class.getPackage().getImplementationVersion();
-            Path runtime = RuntimeMod.assemble(patchFolder.resolve("runtime"), versionName, patches);
+            Path runtime = RuntimeMod.assemble(instance.resolve("vmct-i18n/runtime"), PatchBootstrap.version(), patches, "forge");
             IModFile mod = createMod(runtime).file();
             if (mod != null) return List.of(mod);
             PatchRepository.info("Forge could not open the localization runtime.");
@@ -70,5 +53,4 @@ public final class PatchLocator extends AbstractJarFileDependencyLocator impleme
         }
         return List.of();
     }
-
 }

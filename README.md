@@ -4,13 +4,23 @@
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/VM-Chinese-translate-group/VMCT-I18n/releases) 下载入口 JAR，放进 Forge 实例的 `mods` 文件夹。当前支持 Minecraft 1.20.1、Forge 47.4.10。进入游戏后，补丁随 Minecraft 的语言设置生效。
+从 [GitHub Releases](https://github.com/VM-Chinese-translate-group/VMCT-I18n/releases) 下载同一个入口 JAR，放进实例的 `mods` 文件夹，按原有方式启动。进入游戏后，补丁随 Minecraft 的语言设置生效。
+
+| Minecraft | 加载器 | 版本 |
+| --- | --- | --- |
+| 1.20.1 | Forge | 47.4.10 |
+| 1.21.8 | NeoForge | 21.8.2-beta |
+| 1.21.11 | Fabric Loader | 0.18.4 |
 
 入口会根据已安装模组及版本选择补丁。首次下载或安装更新时，客户端会显示下载进度，补丁在当次启动生效。已有可用补丁时，当前实例每天只在首次启动检查更新，复用本地文件时静默启动。下载优先使用 VM汉化组的 ESA 镜像，失败时使用 GitHub。离线时仍可使用已经下载并校验通过的兼容补丁。
 
-各补丁以入口专用 ZIP 独立发布和下载。在游戏的模组列表中选择 **VMCT Localization Patches**，详情会列出本次加载的补丁、对应的目标模组版本及补丁版本。
+各补丁以入口专用 ZIP 独立发布和下载。在支持模组详情的菜单里选择 **VMCT Localization Patches**，可查看本次加载的补丁、对应的目标模组版本及补丁版本。
 
-## 支持的模组
+Fabric 实例可直接使用该入口，无需为它额外安装 Fabric API。
+
+## 已发布的补丁
+
+下列补丁对应 Forge 1.20.1。入口按加载器及版本选择专用 ZIP。
 
 | 模组 | 版本 | 本地化范围 |
 | --- | --- | --- |
@@ -22,8 +32,6 @@
 
 ## 参与维护
 
-请在反馈中附上 Minecraft、Forge 和目标模组版本，以及重现步骤。各补丁的英文来源和译文在 [补丁仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Patches) 对应分支维护。兼容版本和制品信息在 [元数据仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Metadata) 维护。
+请在反馈中附上 Minecraft、加载器和目标模组版本，以及重现步骤。各补丁的英文来源和译文在 [补丁仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Patches) 对应分支维护。兼容版本和制品信息在 [元数据仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Metadata) 维护。
 
-作者 Maxing
-
-维护 VM汉化组
+作者 Maxing、VM汉化组

@@ -28,7 +28,7 @@ record Catalog(long sequence, List<Patch> patches) {
 
     enum Side { CLIENT, SERVER, BOTH }
 
-    record Patch(String target, String targetVersion, String minecraft, String loader, String forge, Side side,
+    record Patch(String target, String targetVersion, String minecraft, String loader, String loaderVersion, Side side,
                  String id, String patchVersion, String digest, int bytes, String targetDigest) {
         // Include the target and patch version in the downloaded filename.
         String filename() {
@@ -36,12 +36,13 @@ record Catalog(long sequence, List<Patch> patches) {
         }
     }
 
-    record Target(String minecraft, String loader, String forge, Side side, Map<String, String> installed,
+    record Target(String minecraft, String loader, String loaderVersion, Side side, Map<String, String> installed,
                   Map<String, Path> modFiles) {}
 
     List<Patch> matching(Target g) {
         return patches.stream()
-                .filter(p -> p.minecraft.equals(g.minecraft) && p.loader.equals(g.loader) && p.forge.equals(g.forge))
+                .filter(p -> p.minecraft.equals(g.minecraft) && p.loader.equals(g.loader)
+                        && p.loaderVersion.equals(g.loaderVersion))
                 .filter(p -> p.side == Side.BOTH || p.side == g.side)
                 .filter(p -> p.targetVersion.equals(g.installed.get(p.target)))
                 .filter(p -> p.targetDigest.isEmpty() || matchesTargetDigest(p, g.modFiles.get(p.target)))
@@ -87,6 +88,7 @@ record Catalog(long sequence, List<Patch> patches) {
                         read(properties, prefix + "targetVersion", TOKEN),
                         read(properties, prefix + "minecraft", TOKEN),
                         read(properties, prefix + "loader", TOKEN),
+                        // Catalog format 2 uses the forge field for the selected loader's version.
                         read(properties, prefix + "forge", TOKEN),
                         Side.valueOf(read(properties, prefix + "side", TOKEN)),
                         read(properties, prefix + "id", IDENTIFIER),
@@ -100,7 +102,9 @@ record Catalog(long sequence, List<Patch> patches) {
                 }
                 for (Side s : patch.side == Side.BOTH ? Set.of(Side.CLIENT, Side.SERVER) : Set.of(patch.side)) {
                     if (!combinations.add(List.of(patch.target, patch.targetVersion, patch.minecraft,
-                            patch.loader, patch.forge, s.name()))) throw new IOException("Overlapping compatibility entries");
+                            patch.loader, patch.loaderVersion, s.name()))) {
+                        throw new IOException("Overlapping compatibility entries");
+                    }
                 }
                 patches.add(patch);
             }

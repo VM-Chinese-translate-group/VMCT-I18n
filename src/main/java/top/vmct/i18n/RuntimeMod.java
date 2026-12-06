@@ -46,7 +46,8 @@ final class RuntimeMod {
                         descriptor = new Properties();
                         descriptor.load(new InputStreamReader(input, StandardCharsets.UTF_8));
                     } else if (name.startsWith("META-INF/") || name.equals("pack.mcmeta") || name.equals(LOGO)
-                            || name.equals("LICENSE")) {
+                            || name.equals("LICENSE") || name.equals("fabric.mod.json")
+                            || name.equals("module-info.class") || name.startsWith("top/vmct/i18n/")) {
                         throw new IOException("Reserved runtime entry " + name);
                     } else if (!entry.isDirectory() && !name.equals("compatibility.json")) {
                         if (name.contains("\\") || Arrays.stream(name.split("/", -1))
@@ -88,9 +89,16 @@ final class RuntimeMod {
         }
     }
 
-    // Register only the English-named VMCT mod and list the patches included in this launch in its details.
+    record Assembly(Path path, List<Patch> patches, List<String> mixins) {}
+
+    static Path assemble(Path directory, String version, List<Patch> patches, String loader) throws IOException {
+        return assembleBundle(directory, version, patches, loader).path();
+    }
+
+    // Give each loader one runtime bundle and list only the patches that went into it.
     // After validating the current JAR, remove older generated runtimes that no running instance is using.
-    static Path assemble(Path directory, String version, List<Patch> patches) throws IOException {
+    static Assembly assembleBundle(Path directory, String version, List<Patch> patches, String loader)
+            throws IOException {
         var included = new ArrayList<Patch>();
         var resources = new LinkedHashMap<String, byte[]>();
         var mixins = new ArrayList<String>();
@@ -105,7 +113,7 @@ final class RuntimeMod {
             included.add(patch);
         }
 
-        byte[] bytes = archive(version, included, resources, mixins);
+        byte[] bytes = archive(version, included, resources, mixins, loader);
         Files.createDirectories(directory);
         Path runtime = directory.resolve("vmct-i18n-runtime-" + digest(bytes) + ".jar");
         RuntimeCache cache = RuntimeCache.retain(runtime);
@@ -118,16 +126,16 @@ final class RuntimeMod {
             }
         }
         cache.prune(runtime);
-        return runtime;
+        return new Assembly(runtime, List.copyOf(included), List.copyOf(mixins));
     }
 
     private static byte[] archive(String version, List<Patch> included, Map<String, byte[]> resources,
-                                  List<String> mixins) throws IOException {
+                                  List<String> mixins, String loader) throws IOException {
         var manifest = new Manifest();
         var attributes = manifest.getMainAttributes();
         attributes.put(Attributes.Name.MANIFEST_VERSION, "1.0");
         attributes.putValue("Automatic-Module-Name", "top.vmct.i18n.runtime");
-        if (!mixins.isEmpty()) attributes.putValue("MixinConfigs", String.join(",", mixins));
+        if (loader.equals("forge") && !mixins.isEmpty()) attributes.putValue("MixinConfigs", String.join(",", mixins));
 
         var data = new ByteArrayOutputStream();
         try (var jar = new ZipOutputStream(data);
@@ -136,10 +144,25 @@ final class RuntimeMod {
             jar.putNextEntry(entry(MANIFEST));
             manifest.write(jar);
             jar.closeEntry();
-            write(jar, "META-INF/mods.toml", modInfo(version, included).getBytes(StandardCharsets.UTF_8));
-            write(jar, "pack.mcmeta", """
-                    {"pack":{"pack_format":15,"description":"VMCT Localization Patches"}}
-                    """.getBytes(StandardCharsets.UTF_8));
+            String packFormats = switch (loader) {
+                case "forge" -> {
+                    String info = "modLoader = \"lowcodefml\"\nloaderVersion = \"[47,48)\"\n" + modInfo(version, included);
+                    write(jar, "META-INF/mods.toml", info.getBytes(StandardCharsets.UTF_8));
+                    yield "\"pack_format\":15";
+                }
+                case "neoforge" -> {
+                    var info = new StringBuilder(modInfo(version, included));
+                    for (String mixin : mixins) {
+                        info.append("\n[[mixins]]\nconfig = \"").append(tomlText(mixin)).append("\"\n");
+                    }
+                    write(jar, "META-INF/neoforge.mods.toml", info.toString().getBytes(StandardCharsets.UTF_8));
+                    yield "\"pack_format\":64,\"supported_formats\":[64,81]";
+                }
+                case "fabric" -> "\"min_format\":[75,0],\"max_format\":[94,1]";
+                default -> throw new IOException("Unsupported runtime loader " + loader);
+            };
+            write(jar, "pack.mcmeta", ("{\"pack\":{" + packFormats
+                    + ",\"description\":\"VMCT Localization Patches\"}}\n").getBytes(StandardCharsets.UTF_8));
             write(jar, LOGO, logo.readAllBytes());
             write(jar, "LICENSE", license.readAllBytes());
             for (var resource : resources.entrySet()) write(jar, resource.getKey(), resource.getValue());
@@ -148,12 +171,7 @@ final class RuntimeMod {
     }
 
     private static String modInfo(String version, List<Patch> patches) {
-        String description = "Adds localization support to Minecraft mods.\n\nLoaded patches\n";
-        description += patches.isEmpty() ? "No compatible patches loaded."
-                : String.join("\n", patches.stream().map(Patch::detail).toList());
         return """
-                modLoader = "lowcodefml"
-                loaderVersion = "[47,48)"
                 license = "MIT"
 
                 [[mods]]
@@ -171,7 +189,17 @@ final class RuntimeMod {
 
                 [modproperties.vmct_i18n]
                 catalogueImageIcon = "vmct-i18n-logo.png"
-                """.formatted(version, description.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n"));
+                """.formatted(version, tomlText(description(patches)));
+    }
+
+    static String description(List<Patch> patches) {
+        String credits = patches.isEmpty() ? "No compatible patches loaded."
+                : String.join("\n", patches.stream().map(Patch::detail).toList());
+        return "Adds localization support to Minecraft mods.\n\nLoaded patches\n" + credits;
+    }
+
+    private static String tomlText(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
     }
 
     private static ZipEntry entry(String name) {
