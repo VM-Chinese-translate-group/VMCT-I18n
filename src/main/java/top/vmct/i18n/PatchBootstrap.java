@@ -19,6 +19,8 @@ final class PatchBootstrap {
         }
     }
 
+    private record Loaded(RuntimeMod.Patch mod, byte[] early) {}
+
     static List<RuntimeMod.Patch> resolve(Path instance, Catalog.Target target, Map<String, String> displayNames) {
         try (var input = PatchBootstrap.class.getResourceAsStream("/vmct-catalog-public.der")) {
             if (input == null) throw new IOException("Catalog public key is missing");
@@ -28,8 +30,25 @@ final class PatchBootstrap {
                     patch -> target.side() == Catalog.Side.CLIENT
                             ? DownloadProgress.Dialog.open(instance, patch.target() + " " + patch.targetVersion())
                             : DownloadProgress.NONE);
-            return repository.resolve(target, LocalDate.now(), (patch, archive) ->
-                    RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive));
+            var early = EarlyUpdate.find(instance, target);
+            var game = early == null ? target : early.withOriginal(target);
+            var loaded = repository.resolve(game, LocalDate.now(), (patch, archive) -> {
+                if (patch.target().equals("super_early")) {
+                    if (early == null || !patch.id().equals("vmct_i18n_super_early")
+                            || !patch.targetDigest().equals(early.originalHash()))
+                        throw new IOException("Unrecognized early patch target");
+                    return new Loaded(new RuntimeMod.Patch(patch, "Super Early", "VM汉化组",
+                            List.of(), Map.of()), archive);
+                }
+                return new Loaded(RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive), null);
+            });
+            // Only schedule the final selection, never a cached candidate superseded by an update.
+            var mods = new java.util.ArrayList<RuntimeMod.Patch>();
+            for (var item : loaded) {
+                if (item.early() == null || early.schedule(item.mod().metadata(), item.early()))
+                    mods.add(item.mod());
+            }
+            return List.copyOf(mods);
         } catch (Exception e) {
             PatchRepository.info("Continuing without downloaded patches. " + e.getMessage());
             return List.of();
