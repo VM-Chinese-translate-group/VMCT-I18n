@@ -11,6 +11,7 @@ import java.security.PublicKey;
 import java.security.Signature;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -42,25 +43,28 @@ record Catalog(long sequence, List<Patch> patches) {
                   Map<String, Path> modFiles) {}
 
     List<Patch> matching(Target g) {
+        // Several builds can report the same mod version. Read each candidate JAR only once.
+        Map<String,String> digests = new HashMap<>();
         return patches.stream()
                 .filter(p -> p.minecraft.equals(g.minecraft) && p.loader.equals(g.loader)
                         && p.loaderVersion.equals(g.loaderVersion))
                 .filter(p -> p.side == Side.BOTH || p.side == g.side)
                 .filter(p -> p.targetVersion.equals(g.installed.get(p.target)))
-                .filter(p -> p.targetDigest.isEmpty() || matchesTargetDigest(p, g.modFiles.get(p.target)))
+                .filter(p -> p.targetDigest.isEmpty() || p.targetDigest.equals(
+                        digests.computeIfAbsent(p.target, id -> targetDigest(g.modFiles.get(id)))))
                 .toList();
     }
 
-    private static boolean matchesTargetDigest(Patch patch, Path source) {
-        if (source == null || !Files.isRegularFile(source)) return false;
+    private static String targetDigest(Path source) {
+        if (source == null || !Files.isRegularFile(source)) return "";
         try (var input = Files.newInputStream(source)) {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[32 * 1024];
             int length;
             while ((length = input.read(buffer)) != -1) digest.update(buffer, 0, length);
-            return patch.targetDigest.equals(HexFormat.of().formatHex(digest.digest()));
+            return HexFormat.of().formatHex(digest.digest());
         } catch (IOException | GeneralSecurityException e) {
-            return false;
+            return "";
         }
     }
 
@@ -80,10 +84,12 @@ record Catalog(long sequence, List<Patch> patches) {
             if (!"2".equals(properties.getProperty("format"))) throw new IOException("Unsupported catalog format");
             long sequence = Long.parseLong(properties.getProperty("sequence", ""));
             int count = Integer.parseInt(properties.getProperty("count", ""));
-            if (sequence < 1 || count < 0 || count > 256) throw new IOException("Invalid catalog fields");
+            int variants = Integer.parseInt(properties.getProperty("variantCount", "0"));
+            if (sequence < 1 || count < 0 || count > 256 || variants < 0 || variants > 256 - count)
+                throw new IOException("Invalid catalog fields");
             var patches = new ArrayList<Patch>();
-            var combinations = new HashSet<List<String>>();
-            for (int i = 0; i < count; ++i) {
+            var combinations = new HashMap<List<String>, Set<String>>();
+            for (int i = 0; i < count + variants; ++i) {
                 String prefix = "patch." + i + ".";
                 String target = read(properties, prefix + "target", IDENTIFIER);
                 // Format 2 catalogs issued before distribution was signed omitted this field.
@@ -112,8 +118,11 @@ record Catalog(long sequence, List<Patch> patches) {
                     throw new IOException("Invalid patch entry " + i);
                 }
                 for (Side s : patch.side == Side.BOTH ? Set.of(Side.CLIENT, Side.SERVER) : Set.of(patch.side)) {
-                    if (!combinations.add(List.of(patch.target, patch.targetVersion, patch.minecraft,
-                            patch.loader, patch.loaderVersion, s.name()))) {
+                    var keyFields = List.of(patch.target, patch.targetVersion, patch.minecraft,
+                            patch.loader, patch.loaderVersion, s.name());
+                    var hashes = combinations.computeIfAbsent(keyFields, ignored -> new HashSet<>());
+                    if ((!hashes.isEmpty() && (patch.targetDigest.isEmpty() || hashes.contains("")))
+                            || !hashes.add(patch.targetDigest)) {
                         throw new IOException("Overlapping compatibility entries");
                     }
                 }

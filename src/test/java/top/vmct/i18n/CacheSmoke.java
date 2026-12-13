@@ -77,10 +77,36 @@ final class CacheSmoke {
                 "unlisted version never inherits a series match");
         require(Catalog.verify(signed, key.getPublic()).matching(next).get(0).distribution()
                 == Catalog.Distribution.RESOURCE, "signed resource distribution");
+        checkVariants(work, key, digest);
         System.out.println("VMCT cache acceptance passed");
     }
 
-    private static byte[] catalog(KeyPair keys, String digest) throws Exception {
+    private static void checkVariants(Path work, KeyPair key, String digest) throws Exception {
+        Path jar = work.resolve("renamed.jar");
+        var game = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT,
+                Map.of("example", "2.0"), Map.of("example", jar));
+        var sha = MessageDigest.getInstance("SHA-256");
+        String first = HexFormat.of().formatHex(sha.digest(new byte[]{1}));
+        String second = HexFormat.of().formatHex(sha.digest(new byte[]{2}));
+        var verified = Catalog.verify(catalog(key, digest, first, second), key.getPublic());
+        for (byte b : new byte[]{1, 2, 3}) {
+            Files.write(jar, new byte[]{b});
+            var matches = verified.matching(game);
+            if (b == 3) require(matches.isEmpty(), "unknown digest");
+            else require(matches.size() == 1 && matches.get(0).patchVersion().equals("1.0." + (b-1)),
+                    "select exact build " + b);
+        }
+        for (String[] pair : List.of(new String[]{first, first}, new String[]{"", second}, new String[]{first, ""})) {
+            try {
+                Catalog.verify(catalog(key, digest, pair), key.getPublic());
+                throw new AssertionError("ambiguous entry accepted");
+            } catch (java.io.IOException expected) {
+                require(expected.getMessage().contains("Overlapping"), "reject ambiguous digest");
+            }
+        }
+    }
+
+    private static byte[] catalog(KeyPair keys, String digest, String... hashes) throws Exception {
         String row = """
                 patch.0.target=example
                 patch.0.targetVersion=2.0
@@ -94,9 +120,17 @@ final class CacheSmoke {
                 patch.0.bytes=%d
                 patch.0.distribution=resource
                 """.formatted(digest, PATCH.length);
-        byte[] body = ("format=2\nsequence=1\ncount=2\n" + row
-                + row.replace("patch.0.", "patch.1.").replace("targetVersion=2.0", "targetVersion=2.1"))
-                .getBytes(StandardCharsets.US_ASCII);
+        String payload;
+        if (hashes.length == 0) {
+            payload = "format=2\nsequence=1\ncount=2\n" + row
+                    + row.replace("patch.0.", "patch.1.").replace("targetVersion=2.0", "targetVersion=2.1");
+        } else {
+            payload = "format=2\nsequence=1\ncount=1\nvariantCount=1\n" + row
+                    + row.replace("patch.0.", "patch.1.").replace("patchVersion=1.0.0", "patchVersion=1.0.1");
+            for (int i=0; i<hashes.length; i++)
+                if (!hashes[i].isEmpty()) payload += "patch." + i + ".targetSha256=" + hashes[i] + "\n";
+        }
+        byte[] body = payload.getBytes(StandardCharsets.US_ASCII);
         Signature sign = Signature.getInstance("Ed25519");
         sign.initSign(keys.getPrivate());
         sign.update(body);
