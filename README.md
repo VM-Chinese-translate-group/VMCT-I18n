@@ -28,6 +28,8 @@ Fabric 实例可直接使用该入口，无需为它额外安装 Fabric API。
 
 | 模组 | 版本 | 本地化范围 |
 | --- | --- | --- |
+| Super Early | 1.1.0 | 启动窗口及性能信息，退出后安装 |
+| Custom NPCs | 1.20.1.20260711 | 玩家阵营名 |
 | 沉浸载具（Immersive Vehicles） | 25.0.0 | 设置与载具面板、摄像机读数、瞄具和仪表 |
 | The One Probe | 10.0.5 | 设置界面和探针提示 |
 | Open Parties and Claims | 0.33.0 | 领地切换提示、部分界面和命令反馈 |
@@ -36,6 +38,6 @@ Fabric 实例可直接使用该入口，无需为它额外安装 Fabric API。
 
 ## 参与维护
 
-请在反馈中附上 Minecraft、加载器和目标模组版本，以及重现步骤。各补丁的英文来源和译文在 [补丁仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Patches) 对应分支维护。兼容版本和制品信息在 [元数据仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Metadata) 维护。
+请在反馈中附上 Minecraft、加载器和目标模组版本，以及重现步骤。各补丁的英文来源和译文在 [补丁仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Patches) 对应目录维护。兼容版本和制品信息在 [元数据仓库](https://github.com/VM-Chinese-translate-group/VMCT-I18n-Metadata) 维护。
 
 作者 Maxing、VM汉化组

@@ -26,10 +26,12 @@ record Catalog(long sequence, List<Patch> patches) {
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z][a-z0-9_]{1,63}");
     private static final Pattern DIGEST = Pattern.compile("[0-9a-f]{64}");
 
+    enum Distribution { RUNTIME, RESOURCE, EARLY }
+
     enum Side { CLIENT, SERVER, BOTH }
 
     record Patch(String target, String targetVersion, String minecraft, String loader, String loaderVersion, Side side,
-                 String id, String patchVersion, String digest, int bytes, String targetDigest) {
+                 String id, String patchVersion, String digest, int bytes, String targetDigest, Distribution distribution) {
         // Include the target and patch version in the downloaded filename.
         String filename() {
             return "vmct-i18n-" + target + "-" + patchVersion + "-" + digest.substring(0, 12) + ".zip";
@@ -83,8 +85,12 @@ record Catalog(long sequence, List<Patch> patches) {
             var combinations = new HashSet<List<String>>();
             for (int i = 0; i < count; ++i) {
                 String prefix = "patch." + i + ".";
+                String target = read(properties, prefix + "target", IDENTIFIER);
+                // Format 2 catalogs issued before distribution was signed omitted this field.
+                String kind = properties.getProperty(prefix + "distribution",
+                        target.equals("super_early") ? "early" : "runtime");
                 Patch patch = new Patch(
-                        read(properties, prefix + "target", IDENTIFIER),
+                        target,
                         read(properties, prefix + "targetVersion", TOKEN),
                         read(properties, prefix + "minecraft", TOKEN),
                         read(properties, prefix + "loader", TOKEN),
@@ -95,8 +101,13 @@ record Catalog(long sequence, List<Patch> patches) {
                         read(properties, prefix + "patchVersion", TOKEN),
                         read(properties, prefix + "sha256", DIGEST),
                         Integer.parseInt(read(properties, prefix + "bytes", TOKEN)),
-                        properties.containsKey(prefix + "targetSha256") ? read(properties, prefix + "targetSha256", DIGEST) : ""
+                        properties.containsKey(prefix + "targetSha256") ? read(properties, prefix + "targetSha256", DIGEST) : "",
+                        Distribution.valueOf(kind.toUpperCase(java.util.Locale.ROOT))
                 );
+                if ((patch.distribution == Distribution.EARLY) != target.equals("super_early")
+                        || (patch.distribution == Distribution.EARLY && (patch.side != Side.CLIENT || patch.targetDigest.isEmpty()))) {
+                    throw new IOException("Invalid early patch declaration");
+                }
                 if (patch.bytes <= 0 || patch.bytes > MAX_PATCH_BYTES || patch.id.equals(patch.target)) {
                     throw new IOException("Invalid patch entry " + i);
                 }

@@ -66,14 +66,22 @@ final class CacheSmoke {
         require(repository.resolve(client, DAY.plusDays(1), useJar).size() == 1, "same-day repair of damaged cache");
         require(calls.equals(List.of("esa/" + filename, "github/" + filename)),
                 "corruption is repaired without rechecking today's catalog");
+        var next = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT,
+                Map.of("example", "2.1"), Map.of());
+        var unknown = new Catalog.Target("1.20.1", "forge", "47.4.10", Catalog.Side.CLIENT,
+                Map.of("example", "2.2"), Map.of());
+        calls.clear();
+        require(repository.resolve(next, DAY.plusDays(1), useJar).size() == 1 && calls.isEmpty(),
+                "second supported version reuses the verified ZIP");
+        require(repository.resolve(unknown, DAY.plusDays(1), useJar).isEmpty() && calls.isEmpty(),
+                "unlisted version never inherits a series match");
+        require(Catalog.verify(signed, key.getPublic()).matching(next).get(0).distribution()
+                == Catalog.Distribution.RESOURCE, "signed resource distribution");
         System.out.println("VMCT cache acceptance passed");
     }
 
     private static byte[] catalog(KeyPair keys, String digest) throws Exception {
-        byte[] body = ("""
-                format=2
-                sequence=1
-                count=1
+        String row = """
                 patch.0.target=example
                 patch.0.targetVersion=2.0
                 patch.0.minecraft=1.20.1
@@ -84,7 +92,11 @@ final class CacheSmoke {
                 patch.0.patchVersion=1.0.0
                 patch.0.sha256=%s
                 patch.0.bytes=%d
-                """.formatted(digest, PATCH.length)).getBytes(StandardCharsets.US_ASCII);
+                patch.0.distribution=resource
+                """.formatted(digest, PATCH.length);
+        byte[] body = ("format=2\nsequence=1\ncount=2\n" + row
+                + row.replace("patch.0.", "patch.1.").replace("targetVersion=2.0", "targetVersion=2.1"))
+                .getBytes(StandardCharsets.US_ASCII);
         Signature sign = Signature.getInstance("Ed25519");
         sign.initSign(keys.getPrivate());
         sign.update(body);

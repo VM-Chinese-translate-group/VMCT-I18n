@@ -33,14 +33,20 @@ final class PatchBootstrap {
             var early = EarlyUpdate.find(instance, target);
             var game = early == null ? target : early.withOriginal(target);
             var loaded = repository.resolve(game, LocalDate.now(), (patch, archive) -> {
-                if (patch.target().equals("super_early")) {
+                if (patch.distribution() == Catalog.Distribution.EARLY) {
                     if (early == null || !patch.id().equals("vmct_i18n_super_early")
                             || !patch.targetDigest().equals(early.originalHash()))
                         throw new IOException("Unrecognized early patch target");
                     return new Loaded(new RuntimeMod.Patch(patch, "Super Early", "VM汉化组",
                             List.of(), Map.of()), archive);
                 }
-                return new Loaded(RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive), null);
+                var mod = RuntimeMod.Patch.read(patch, displayNames.get(patch.target()), archive);
+                if (patch.distribution() == Catalog.Distribution.RESOURCE && (!mod.mixins().isEmpty()
+                        || mod.resources().keySet().stream().anyMatch(name -> name.endsWith(".class")
+                        || !(name.startsWith("assets/") || name.startsWith("licenses/"))))) {
+                    throw new IOException("Invalid resource-only patch: " + patch.id());
+                }
+                return new Loaded(mod, null);
             });
             // Only schedule the final selection, never a cached candidate superseded by an update.
             var mods = new java.util.ArrayList<RuntimeMod.Patch>();
