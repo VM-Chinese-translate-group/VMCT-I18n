@@ -27,3 +27,7 @@
 作者 Maxing
 
 维护 VM汉化组
+
+## 早期启动窗口
+
+DeceasedCraft 的 Super Early 1.1.0 可使用[离线启动页补丁](patches/super_early/README.md)。此补丁需要在启动前应用一次。

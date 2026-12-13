@@ -35,7 +35,7 @@ jobs:
           mkdir -p build/test-classes
           package=src/main/java/top/vmct/i18n
           javac --release 17 -encoding UTF-8 -d build/test-classes "$package/Catalog.java" \
-            "$package/DownloadProgress.java" "$package/EarlyTexts.java" "$package/PatchRepository.java" \
+            "$package/DownloadProgress.java" "$package/EarlyTexts.java" "$package/EarlyLanguage.java" "$package/PatchRepository.java" \
             src/test/java/top/vmct/i18n/CacheSmoke.java
           java -cp build/test-classes top.vmct.i18n.CacheSmoke "$(mktemp -d)"
       - uses: actions/upload-artifact@v4

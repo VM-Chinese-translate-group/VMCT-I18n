@@ -38,11 +38,19 @@ def build(args):
             *sorted((source / "java").rglob("*.java")),
         ], check=True)
         staging = Path(scratch) / output.name
+        extra = ""
+        if args.super_early:
+            from patches.super_early import build_patch
+            patch = build_patch.build(args, Path(scratch))
+            extra = "Main-Class: top.vmct.i18n.EarlyInstaller\r\n"
         with ZipFile(staging, "w", ZIP_DEFLATED) as jar:
             jar.writestr("META-INF/MANIFEST.MF",
                          "Manifest-Version: 1.0\r\nAutomatic-Module-Name: top.vmct.i18n\r\n"
-                         f"Implementation-Title: VMCT Localization Patches\r\nImplementation-Vendor: Maxing\r\n"
+                         f"{extra}Implementation-Title: VMCT Localization Patches\r\nImplementation-Vendor: Maxing\r\n"
                          f"Implementation-Version: {version}\r\n\r\n")
+            if args.super_early:
+                jar.write(patch, patch.name)
+                patch.replace(output.parent / patch.name)
             jar.writestr("vmct-catalog-public.der", key)
             jar.writestr("LICENSE", (HERE / "LICENSE").read_bytes())
             for directory in [classes, source / "resources"]:
@@ -51,6 +59,14 @@ def build(args):
                         jar.writestr(file.relative_to(directory).as_posix(), file.read_bytes())
         staging.replace(output)
     print(output)
+    if args.super_early:
+        target = output.parent / (args.super_early.stem + "-vmct.jar")
+        with tempfile.TemporaryDirectory(dir=output.parent) as work:
+            staged = Path(work) / target.name
+            subprocess.run([args.java_home / "bin" / ("java.exe" if os.name == "nt" else "java"),
+                            "-jar", output, args.super_early, staged], check=True)
+            staged.replace(target)
+        print(target)
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
@@ -58,4 +74,6 @@ if __name__ == "__main__":
     parser.add_argument("--java-home", required=True, type=Path)
     parser.add_argument("--public-key", type=Path, default=HERE / "catalog-public.der")
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument("--super-early", type=Path)
+    parser.add_argument("--font", type=Path, default=Path("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"))
     build(parser.parse_args())
