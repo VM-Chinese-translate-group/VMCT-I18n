@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "vmct_i18n",
+  "version": "${version}",
+  "name": "VMCT Localization Patches",
+  "description": "Adds localization support to Minecraft mods.",
+  "authors": ["Maxing", "VM汉化组"],
+  "contact": {"homepage": "https://www.vmct.top"},
+  "license": "MIT",
+  "icon": "vmct-i18n-logo.png",
+  "environment": "*",
+  "languageAdapters": {"vmct_i18n": "top.vmct.i18n.FabricPatchAdapter"},
+  "depends": {"fabricloader": ">=0.18.4", "java": ">=17"}
+}
